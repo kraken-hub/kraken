@@ -58,17 +58,17 @@ func newDockerRuntime(socketPath string) (*DockerRuntime, error) {
 
 // ---- Container lifecycle ----
 
-func (r *DockerRuntime) ContainerCreate(ctx context.Context, cfg *ContainerOptions) (string, error) {
+func (r *DockerRuntime) ContainerCreate(ctx context.Context, opts *ContainerOptions) (string, error) {
 	// Env
 	var envSlice []string
-	for k, v := range cfg.Env {
+	for k, v := range opts.Env {
 		envSlice = append(envSlice, k+"="+v)
 	}
 
 	// Ports
 	portSet := nat.PortSet{}
 	portBindings := nat.PortMap{}
-	for hostSpec, containerSpec := range cfg.Ports {
+	for hostSpec, containerSpec := range opts.Ports {
 		cp := nat.Port(containerSpec)
 		if !strings.Contains(string(cp), "/") {
 			cp = nat.Port(containerSpec + "/tcp")
@@ -86,7 +86,7 @@ func (r *DockerRuntime) ContainerCreate(ctx context.Context, cfg *ContainerOptio
 
 	// Mounts
 	var mounts []mount.Mount
-	for _, vm := range cfg.Volumes {
+	for _, vm := range opts.Volumes {
 		if vm.Source == "" {
 			// Anonymous volume: Docker creates a named volume automatically
 			mounts = append(mounts, mount.Mount{
@@ -119,48 +119,48 @@ func (r *DockerRuntime) ContainerCreate(ctx context.Context, cfg *ContainerOptio
 
 	// Restart policy
 	restartPolicy := container.RestartPolicy{}
-	switch cfg.Restart {
+	switch opts.Restart {
 	case "always":
 		restartPolicy.Name = "always"
 	case "unless-stopped":
 		restartPolicy.Name = "unless-stopped"
 	case "on-failure":
 		restartPolicy.Name = "on-failure"
-		restartPolicy.MaximumRetryCount = cfg.RestartMaxRetry
+		restartPolicy.MaximumRetryCount = opts.RestartMaxRetry
 	}
 
 	// Merge system and user labels
-	mergedLabels := make(map[string]string, len(cfg.Labels)+len(cfg.UserLabels))
-	for k, v := range cfg.Labels {
+	mergedLabels := make(map[string]string, len(opts.Labels)+len(opts.UserLabels))
+	for k, v := range opts.Labels {
 		mergedLabels[k] = v
 	}
-	for k, v := range cfg.UserLabels {
+	for k, v := range opts.UserLabels {
 		mergedLabels[k] = v
 	}
 
 	// Logging
 	logConfig := container.LogConfig{}
-	if cfg.Logging.Driver != "" {
-		logConfig.Type = cfg.Logging.Driver
-		logConfig.Config = cfg.Logging.Options
+	if opts.Logging.Driver != "" {
+		logConfig.Type = opts.Logging.Driver
+		logConfig.Config = opts.Logging.Options
 	}
 
 	cCfg := &container.Config{
-		Image:        cfg.Image,
+		Image:        opts.Image,
 		Env:          envSlice,
 		ExposedPorts: portSet,
 		Labels:       mergedLabels,
-		Hostname:     cfg.Hostname,
-		WorkingDir:   cfg.WorkDir,
-		Tty:          cfg.Tty,
-		OpenStdin:    cfg.OpenStdin,
-		StdinOnce:    false,
+		Hostname:     opts.Hostname,
+		WorkingDir:   opts.WorkDir,
+		Tty:          opts.Tty,
+		OpenStdin:    opts.OpenStdin,
+		StdinOnce:    opts.StdinOnce,
 	}
-	if len(cfg.Entrypoint) > 0 {
-		cCfg.Entrypoint = cfg.Entrypoint
+	if len(opts.Entrypoint) > 0 {
+		cCfg.Entrypoint = opts.Entrypoint
 	}
-	if len(cfg.Cmd) > 0 {
-		cCfg.Cmd = cfg.Cmd
+	if len(opts.Cmd) > 0 {
+		cCfg.Cmd = opts.Cmd
 	}
 
 	// pidsLimit := int64(-1) // override systemd DefaultTasksMax
@@ -168,14 +168,14 @@ func (r *DockerRuntime) ContainerCreate(ctx context.Context, cfg *ContainerOptio
 		PortBindings:  portBindings,
 		Mounts:        mounts,
 		RestartPolicy: restartPolicy,
-		NetworkMode:   container.NetworkMode(cfg.NetworkMode),
-		ExtraHosts:    cfg.ExtraHosts,
-		DNS:           cfg.DNS,
-		DNSSearch:     cfg.DNSSearch,
-		DNSOptions:    cfg.DNSOptions,
-		VolumesFrom:   cfg.VolumesFrom,
+		NetworkMode:   container.NetworkMode(opts.NetworkMode),
+		ExtraHosts:    opts.ExtraHosts,
+		DNS:           opts.DNS,
+		DNSSearch:     opts.DNSSearch,
+		DNSOptions:    opts.DNSOptions,
+		VolumesFrom:   opts.VolumesFrom,
 		LogConfig:     logConfig,
-		AutoRemove:    cfg.AutoRemove,
+		AutoRemove:    opts.AutoRemove,
 		// Resources: container.Resources{
 		// 	PidsLimit: &pidsLimit,
 		// 	Ulimits:   []*container.Ulimit{{Name: "nproc", Soft: -1, Hard: -1}},
@@ -184,9 +184,9 @@ func (r *DockerRuntime) ContainerCreate(ctx context.Context, cfg *ContainerOptio
 
 	netCfg := &network.NetworkingConfig{}
 
-	resp, err := r.cli.ContainerCreate(ctx, cCfg, hCfg, netCfg, nil, cfg.Name)
+	resp, err := r.cli.ContainerCreate(ctx, cCfg, hCfg, netCfg, nil, opts.Name)
 	if err != nil {
-		return "", fmt.Errorf("create container %q: %w", cfg.Name, err)
+		return "", fmt.Errorf("create container %q: %w", opts.Name, err)
 	}
 	return resp.ID, nil
 }
@@ -204,10 +204,10 @@ func (r *DockerRuntime) ContainerStop(ctx context.Context, id string, timeout *t
 	return r.cli.ContainerStop(ctx, id, opts)
 }
 
-func (r *DockerRuntime) ContainerRemove(ctx context.Context, id string, force bool, removeVolumes bool) error {
+func (r *DockerRuntime) ContainerRemove(ctx context.Context, id string, opts ContainerRemoveOptions) error {
 	return r.cli.ContainerRemove(ctx, id, container.RemoveOptions{
-		Force:         force,
-		RemoveVolumes: removeVolumes,
+		Force:         opts.Force,
+		RemoveVolumes: opts.RemoveVolumes,
 	})
 }
 
@@ -220,13 +220,13 @@ func (r *DockerRuntime) ContainerRestart(ctx context.Context, id string, timeout
 	return r.cli.ContainerRestart(ctx, id, opts)
 }
 
-func (r *DockerRuntime) ContainerList(ctx context.Context, all bool, labels map[string]string) ([]ContainerInfo, error) {
+func (r *DockerRuntime) ContainerList(ctx context.Context, opts ContainerListOptions) ([]ContainerInfo, error) {
 	f := filters.NewArgs()
-	for k, v := range labels {
+	for k, v := range opts.Labels {
 		f.Add("label", k+"="+v)
 	}
 	containers, err := r.cli.ContainerList(ctx, container.ListOptions{
-		All:     all,
+		All:     opts.All,
 		Filters: f,
 	})
 	if err != nil {
@@ -373,7 +373,7 @@ func (r *DockerRuntime) ContainerNetworkIP(ctx context.Context, nameOrID, networ
 	return "", nil
 }
 
-func (r *DockerRuntime) ContainerLogs(ctx context.Context, id string, opts LogsOptions) (io.ReadCloser, error) {
+func (r *DockerRuntime) ContainerLogs(ctx context.Context, id string, opts ContainerLogsOptions) (io.ReadCloser, error) {
 	return r.cli.ContainerLogs(ctx, id, container.LogsOptions{
 		ShowStdout: opts.Stdout,
 		ShowStderr: opts.Stderr,
@@ -384,16 +384,16 @@ func (r *DockerRuntime) ContainerLogs(ctx context.Context, id string, opts LogsO
 	})
 }
 
-func (r *DockerRuntime) ContainerExec(ctx context.Context, id string, cfg ExecOptions, in io.ReadCloser, out, errW io.Writer) (int, error) {
+func (r *DockerRuntime) ContainerExec(ctx context.Context, id string, opts ContainerExecOptions, in io.ReadCloser, out, errW io.Writer) (int, error) {
 	execCfg := container.ExecOptions{
-		Cmd:          cfg.Cmd,
-		Env:          cfg.Env,
-		Tty:          cfg.Tty,
-		AttachStdin:  cfg.AttachStdin,
+		Cmd:          opts.Cmd,
+		Env:          opts.Env,
+		Tty:          opts.Tty,
+		AttachStdin:  opts.AttachStdin,
 		AttachStdout: true,
 		AttachStderr: true,
-		Detach:       cfg.Detach,
-		WorkingDir:   cfg.WorkDir,
+		Detach:       opts.Detach,
+		WorkingDir:   opts.WorkDir,
 	}
 
 	exec, err := r.cli.ContainerExecCreate(ctx, id, execCfg)
@@ -401,17 +401,17 @@ func (r *DockerRuntime) ContainerExec(ctx context.Context, id string, cfg ExecOp
 		return 0, fmt.Errorf("exec create: %w", err)
 	}
 
-	if cfg.Detach {
+	if opts.Detach {
 		return 0, r.cli.ContainerExecStart(ctx, exec.ID, container.ExecStartOptions{Detach: true})
 	}
 
-	resp, err := r.cli.ContainerExecAttach(ctx, exec.ID, container.ExecStartOptions{Tty: cfg.Tty})
+	resp, err := r.cli.ContainerExecAttach(ctx, exec.ID, container.ExecStartOptions{Tty: opts.Tty})
 	if err != nil {
 		return 0, fmt.Errorf("exec attach: %w", err)
 	}
 	defer resp.Close()
 
-	if cfg.Tty && in != nil {
+	if opts.Tty && in != nil {
 		if fd, isTerm := term.GetFdInfo(in); isTerm {
 			if prev, e := term.SetRawTerminal(fd); e == nil {
 				defer term.RestoreTerminal(fd, prev)
@@ -421,7 +421,7 @@ func (r *DockerRuntime) ContainerExec(ctx context.Context, id string, cfg ExecOp
 
 	copyDone := make(chan error, 1)
 	go func() {
-		if cfg.Tty {
+		if opts.Tty {
 			_, copyErr := io.Copy(out, resp.Reader)
 			copyDone <- copyErr
 		} else {
@@ -430,8 +430,12 @@ func (r *DockerRuntime) ContainerExec(ctx context.Context, id string, cfg ExecOp
 		}
 	}()
 
-	if cfg.AttachStdin && in != nil {
-		go func() { _, _ = io.Copy(resp.Conn, in) }()
+	if opts.AttachStdin && in != nil {
+		go func() {
+			_, _ = io.Copy(resp.Conn, in)
+			// Signal end of input, so the command sees EOF.
+			_ = resp.CloseWrite()
+		}()
 	}
 
 	if err := <-copyDone; err != nil {
@@ -445,8 +449,14 @@ func (r *DockerRuntime) ContainerExec(ctx context.Context, id string, cfg ExecOp
 	return inspect.ExitCode, nil
 }
 
-func (r *DockerRuntime) ContainerWait(ctx context.Context, id string) (<-chan int64, <-chan error) {
-	statusCh, errCh := r.cli.ContainerWait(ctx, id, container.WaitConditionNotRunning)
+func (r *DockerRuntime) ContainerWait(ctx context.Context, id string, opts ContainerWaitOptions) (<-chan int64, <-chan error) {
+	// not-running would return immediately (exit code 0) for a container that
+	// is created but not started yet.
+	condition := container.WaitConditionNextExit
+	if opts.Removed {
+		condition = container.WaitConditionRemoved
+	}
+	statusCh, errCh := r.cli.ContainerWait(ctx, id, condition)
 	exitCh := make(chan int64, 1)
 	outErr := make(chan error, 1)
 	go func() {
@@ -460,7 +470,7 @@ func (r *DockerRuntime) ContainerWait(ctx context.Context, id string) (<-chan in
 	return exitCh, outErr
 }
 
-func (r *DockerRuntime) ContainerRun(ctx context.Context, id string, tty bool, in io.ReadCloser, out, errW io.Writer) (int, error) {
+func (r *DockerRuntime) ContainerRun(ctx context.Context, id string, opts ContainerRunOptions, in io.ReadCloser, out, errW io.Writer) (int, error) {
 	resp, err := r.cli.ContainerAttach(ctx, id, container.AttachOptions{
 		Stream: true,
 		Stdin:  in != nil,
@@ -474,7 +484,7 @@ func (r *DockerRuntime) ContainerRun(ctx context.Context, id string, tty bool, i
 
 	// Put terminal in raw mode so Ctrl+D closes the session and Ctrl+C is
 	// forwarded to the container instead of killing the kraken process.
-	if tty && in != nil {
+	if opts.Tty && in != nil {
 		if fd, isTerm := term.GetFdInfo(in); isTerm {
 			if prev, e := term.SetRawTerminal(fd); e == nil {
 				defer term.RestoreTerminal(fd, prev)
@@ -485,7 +495,7 @@ func (r *DockerRuntime) ContainerRun(ctx context.Context, id string, tty bool, i
 	// Wire output before starting so no data is lost.
 	copyDone := make(chan error, 1)
 	go func() {
-		if tty {
+		if opts.Tty {
 			_, e := io.Copy(out, resp.Reader)
 			copyDone <- e
 		} else {
@@ -495,17 +505,21 @@ func (r *DockerRuntime) ContainerRun(ctx context.Context, id string, tty bool, i
 	}()
 
 	if in != nil {
-		go func() { _, _ = io.Copy(resp.Conn, in) }()
+		go func() {
+			_, _ = io.Copy(resp.Conn, in)
+			// Signal end of input; with StdinOnce the container's stdin closes.
+			_ = resp.CloseWrite()
+		}()
 	}
 
 	// Start wait before start to avoid a race on quick-exiting containers.
-	exitCh, waitErrCh := r.ContainerWait(ctx, id)
+	exitCh, waitErrCh := r.ContainerWait(ctx, id, ContainerWaitOptions{Removed: opts.AutoRemove})
 
 	if err := r.cli.ContainerStart(ctx, id, container.StartOptions{}); err != nil {
 		return -1, fmt.Errorf("start: %w", err)
 	}
 
-	if tty && out != nil {
+	if opts.Tty && out != nil {
 		docker.MonitorTtySize(ctx, r.cli, out, id, false) //nolint:errcheck
 	}
 
@@ -520,12 +534,12 @@ func (r *DockerRuntime) ContainerRun(ctx context.Context, id string, tty bool, i
 	}
 }
 
-func (r *DockerRuntime) ContainerResize(ctx context.Context, id string, isExec bool, height, width uint) error {
-	opts := container.ResizeOptions{Height: height, Width: width}
-	if isExec {
-		return r.cli.ContainerExecResize(ctx, id, opts)
+func (r *DockerRuntime) ContainerResize(ctx context.Context, id string, opts ContainerResizeOptions) error {
+	size := container.ResizeOptions{Height: opts.Height, Width: opts.Width}
+	if opts.Exec {
+		return r.cli.ContainerExecResize(ctx, id, size)
 	}
-	return r.cli.ContainerResize(ctx, id, opts)
+	return r.cli.ContainerResize(ctx, id, size)
 }
 
 // ---- Images ----
@@ -554,31 +568,31 @@ func (r *DockerRuntime) ImagePull(ctx context.Context, name, platform string, ou
 	return jsonmessage.DisplayJSONMessagesStream(rc, out, fd, isTerm, nil)
 }
 
-func (r *DockerRuntime) ImageBuild(ctx context.Context, cfg *BuildOptions, out io.Writer) error {
+func (r *DockerRuntime) ImageBuild(ctx context.Context, opts *BuildOptions, out io.Writer) error {
 	var err error
 
-	dockerfile := cfg.File
+	dockerfile := opts.File
 	if dockerfile == "" {
 		dockerfile = "Dockerfile"
 	}
 
 	var buildCtx io.ReadCloser
-	if cfg.InlineFile != "" || len(cfg.InlineFiles) > 0 {
+	if opts.InlineFile != "" || len(opts.InlineFiles) > 0 {
 		buildCtx = docker.CreateBuildContext()
 		var files []docker.BuildContextFile
-		for name, bf := range cfg.InlineFiles {
+		for name, bf := range opts.InlineFiles {
 			mode := bf.Mode
 			if mode == 0 {
 				mode = 0o644
 			}
 			files = append(files, docker.BuildContextFile{Name: name, Body: bf.Content, Mode: mode})
 		}
-		if cfg.InlineFile != "" {
-			files = append(files, docker.BuildContextFile{Name: dockerfile, Body: cfg.InlineFile, Mode: 0644})
+		if opts.InlineFile != "" {
+			files = append(files, docker.BuildContextFile{Name: dockerfile, Body: opts.InlineFile, Mode: 0644})
 		}
 		buildCtx = docker.AppendFilesToBuildContext(files, buildCtx)
-		if cfg.Context != "" {
-			dirCtx, dirErr := docker.CreateBuildContextFromPath(cfg.Context, dockerfile)
+		if opts.Context != "" {
+			dirCtx, dirErr := docker.CreateBuildContextFromPath(opts.Context, dockerfile)
 			if dirErr != nil {
 				return fmt.Errorf("build context: %w", dirErr)
 			}
@@ -588,35 +602,35 @@ func (r *DockerRuntime) ImageBuild(ctx context.Context, cfg *BuildOptions, out i
 			}
 		}
 	} else {
-		buildCtx, err = docker.CreateBuildContextFromPath(cfg.Context, dockerfile)
+		buildCtx, err = docker.CreateBuildContextFromPath(opts.Context, dockerfile)
 		if err != nil {
 			return fmt.Errorf("build context: %w", err)
 		}
 	}
 
-	buildArgs := make(map[string]*string, len(cfg.Args))
-	for k, v := range cfg.Args {
+	buildArgs := make(map[string]*string, len(opts.Args))
+	for k, v := range opts.Args {
 		val := v
 		buildArgs[k] = &val
 	}
 
 	var shmSize int64
-	if cfg.ShmSize != "" {
-		shmSize, _ = units.RAMInBytes(cfg.ShmSize)
+	if opts.ShmSize != "" {
+		shmSize, _ = units.RAMInBytes(opts.ShmSize)
 	}
 
 	resp, err := r.cli.ImageBuild(ctx, buildCtx, types.ImageBuildOptions{
-		Tags:        cfg.Tags,
+		Tags:        opts.Tags,
 		Dockerfile:  dockerfile,
-		NoCache:     cfg.NoCache,
-		PullParent:  cfg.PullParent,
+		NoCache:     opts.NoCache,
+		PullParent:  opts.PullParent,
 		BuildArgs:   buildArgs,
-		Target:      cfg.Target,
-		Labels:      cfg.Labels,
-		CacheFrom:   cfg.CacheFrom,
-		NetworkMode: cfg.Network,
+		Target:      opts.Target,
+		Labels:      opts.Labels,
+		CacheFrom:   opts.CacheFrom,
+		NetworkMode: opts.Network,
 		ShmSize:     shmSize,
-		Platform:    cfg.Platform,
+		Platform:    opts.Platform,
 		AuthConfigs: docker.ResolveAllRegistryAuth(),
 		Remove:      true,
 	})
@@ -661,8 +675,8 @@ func (r *DockerRuntime) ImageVolumes(ctx context.Context, name string) ([]string
 	return paths, nil
 }
 
-func (r *DockerRuntime) ImageRemove(ctx context.Context, name string, force bool) error {
-	_, err := r.cli.ImageRemove(ctx, name, image.RemoveOptions{Force: force, PruneChildren: false})
+func (r *DockerRuntime) ImageRemove(ctx context.Context, name string, opts ImageRemoveOptions) error {
+	_, err := r.cli.ImageRemove(ctx, name, image.RemoveOptions{Force: opts.Force, PruneChildren: false})
 	return err
 }
 
@@ -750,8 +764,8 @@ func (r *DockerRuntime) VolumeCreate(ctx context.Context, opts VolumeCreateOptio
 	return err
 }
 
-func (r *DockerRuntime) VolumeRemove(ctx context.Context, name string, force bool) error {
-	return r.cli.VolumeRemove(ctx, name, force)
+func (r *DockerRuntime) VolumeRemove(ctx context.Context, name string, opts VolumeRemoveOptions) error {
+	return r.cli.VolumeRemove(ctx, name, opts.Force)
 }
 
 func (r *DockerRuntime) VolumeExists(ctx context.Context, name string) (bool, error) {

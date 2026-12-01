@@ -150,7 +150,7 @@ func (c *closerReader) Close() error {
 func TestWaitWithDirective(t *testing.T) {
 	t.Run("falls back to plain timer when logs unavailable", func(t *testing.T) {
 		rt := &fakeRuntime{
-			ContainerLogsFn: func(ctx context.Context, id string, opts runtime.LogsOptions) (io.ReadCloser, error) {
+			ContainerLogsFn: func(ctx context.Context, id string, opts runtime.ContainerLogsOptions) (io.ReadCloser, error) {
 				return nil, errors.New("logs unavailable")
 			},
 		}
@@ -168,7 +168,7 @@ func TestWaitWithDirective(t *testing.T) {
 	t.Run("returns when defaultWait expires without directive", func(t *testing.T) {
 		body := muxFrame("just a log line\n")
 		rt := &fakeRuntime{
-			ContainerLogsFn: func(ctx context.Context, id string, opts runtime.LogsOptions) (io.ReadCloser, error) {
+			ContainerLogsFn: func(ctx context.Context, id string, opts runtime.ContainerLogsOptions) (io.ReadCloser, error) {
 				return &closerReader{Reader: bytes.NewReader(body)}, nil
 			},
 		}
@@ -186,7 +186,7 @@ func TestWaitWithDirective(t *testing.T) {
 	t.Run("directive cuts wait short and continues streaming", func(t *testing.T) {
 		body := muxFrame("before\n@kraken wait 10ms\nafter\n")
 		rt := &fakeRuntime{
-			ContainerLogsFn: func(ctx context.Context, id string, opts runtime.LogsOptions) (io.ReadCloser, error) {
+			ContainerLogsFn: func(ctx context.Context, id string, opts runtime.ContainerLogsOptions) (io.ReadCloser, error) {
 				return &closerReader{Reader: bytes.NewReader(body)}, nil
 			},
 		}
@@ -215,7 +215,7 @@ func TestWaitWithDirective(t *testing.T) {
 	t.Run("leading blank lines suppressed but mid-stream blank lines kept", func(t *testing.T) {
 		body := muxFrame("\n\nfirst\n\nsecond\n")
 		rt := &fakeRuntime{
-			ContainerLogsFn: func(ctx context.Context, id string, opts runtime.LogsOptions) (io.ReadCloser, error) {
+			ContainerLogsFn: func(ctx context.Context, id string, opts runtime.ContainerLogsOptions) (io.ReadCloser, error) {
 				return &closerReader{Reader: bytes.NewReader(body)}, nil
 			},
 		}
@@ -241,7 +241,7 @@ func TestWaitWithDirective(t *testing.T) {
 		r, w := io.Pipe()
 		t.Cleanup(func() { w.Close() })
 		rt := &fakeRuntime{
-			ContainerLogsFn: func(ctx context.Context, id string, opts runtime.LogsOptions) (io.ReadCloser, error) {
+			ContainerLogsFn: func(ctx context.Context, id string, opts runtime.ContainerLogsOptions) (io.ReadCloser, error) {
 				return io.NopCloser(r), nil
 			},
 		}

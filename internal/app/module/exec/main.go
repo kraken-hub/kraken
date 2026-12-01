@@ -41,12 +41,12 @@ func doInit(kraken *app.Kraken) {
 				cmdArgs = strings.Fields(v)
 			}
 
-			tty := !flagNonInteractive && util.IsTerminal()
+			tty, pipeStdin := util.StdinMode(util.IsStdinTerminal(), util.IsTerminal(), flagNonInteractive, false)
 
-			execCfg := runtime.ExecOptions{
+			execCfg := runtime.ContainerExecOptions{
 				Cmd:         cmdArgs,
 				Tty:         tty,
-				AttachStdin: tty,
+				AttachStdin: tty || pipeStdin,
 				WorkDir:     flagWorkDir,
 			}
 
@@ -62,7 +62,7 @@ func doInit(kraken *app.Kraken) {
 			ctx := kraken.Context()
 
 			var in = kraken.In()
-			if !tty {
+			if !tty && !pipeStdin {
 				in = nil
 			}
 
@@ -84,7 +84,7 @@ func doInit(kraken *app.Kraken) {
 		return nil, cobra.ShellCompDirectiveNoFileComp
 	}
 	cmd.Flags().StringArrayVarP(&flagEnv, "env", "e", nil, "Set environment variables")
-	cmd.Flags().BoolVar(&flagNonInteractive, "non-interactive", false, "Non-interactive mode")
+	cmd.Flags().BoolVar(&flagNonInteractive, "non-interactive", false, "No TTY and no stdin")
 	cmd.Flags().StringVarP(&flagWorkDir, "workdir", "w", "", "Working directory inside the container")
 
 	kraken.RootCmd().AddCommand(cmd)

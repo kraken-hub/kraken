@@ -224,7 +224,7 @@ func StartContainers(kraken *app.Kraken, appName, serviceFilter string) error {
 	rt := kraken.Runtime()
 	ctx := kraken.Context()
 	log := kraken.Logger()
-	containers, err := rt.ContainerList(ctx, true, AppLabels(appName))
+	containers, err := rt.ContainerList(ctx, runtime.ContainerListOptions{All: true, Labels: AppLabels(appName)})
 	if err != nil {
 		return err
 	}
@@ -243,7 +243,7 @@ func StartContainers(kraken *app.Kraken, appName, serviceFilter string) error {
 // ExistingServices returns the services of an app that currently have a
 // container (running or not), by the kraken.service label.
 func ExistingServices(kraken *app.Kraken, appName string) (map[string]bool, error) {
-	containers, err := kraken.Runtime().ContainerList(kraken.Context(), true, AppLabels(appName))
+	containers, err := kraken.Runtime().ContainerList(kraken.Context(), runtime.ContainerListOptions{All: true, Labels: AppLabels(appName)})
 	if err != nil {
 		return nil, err
 	}
@@ -261,7 +261,7 @@ func StopContainers(kraken *app.Kraken, appName, serviceFilter string, timeout *
 	rt := kraken.Runtime()
 	ctx := kraken.Context()
 	log := kraken.Logger()
-	containers, err := rt.ContainerList(ctx, true, AppLabels(appName))
+	containers, err := rt.ContainerList(ctx, runtime.ContainerListOptions{All: true, Labels: AppLabels(appName)})
 	if err != nil {
 		return err
 	}
@@ -280,12 +280,36 @@ func StopContainers(kraken *app.Kraken, appName, serviceFilter string, timeout *
 	return nil
 }
 
-// RemoveContainers removes containers for an app/service.
-func RemoveContainers(kraken *app.Kraken, appName, serviceFilter string, force bool) error {
+// RemoveOptions controls RemoveContainers.
+type RemoveOptions struct {
+	// Force removes running containers too.
+	Force bool
+	// Purge also removes images and persistent data: for a whole app also its
+	// networks and store entry, for a single service its volumes only.
+	Purge bool
+}
+
+// RemoveContainers removes containers for an app/service. serviceFilter limits
+// the operation to a single service when non-empty.
+//
+// An unregistered app logs a warning; containers found by label are still
+// removed. With Purge it has no config (so no image names) and no store entry:
+// image and store removal are skipped, and leftovers found by label or name
+// prefix (volumes, networks) are still removed.
+func RemoveContainers(kraken *app.Kraken, appName, serviceFilter string, opts RemoveOptions) error {
 	rt := kraken.Runtime()
 	ctx := kraken.Context()
 	log := kraken.Logger()
-	containers, err := rt.ContainerList(ctx, true, AppLabels(appName))
+
+	registered, err := store.AppExists(appName)
+	if err != nil {
+		return err
+	}
+	if !registered {
+		log.Warn("Application `%s` not found.", appName)
+	}
+
+	containers, err := rt.ContainerList(ctx, runtime.ContainerListOptions{All: true, Labels: AppLabels(appName)})
 	if err != nil {
 		return err
 	}
@@ -294,9 +318,39 @@ func RemoveContainers(kraken *app.Kraken, appName, serviceFilter string, force b
 			continue
 		}
 		log.Info("Removing `%s` container.", container.Name)
-		if err := rt.ContainerRemove(ctx, container.ID, force, true); err != nil {
+		if err := rt.ContainerRemove(ctx, container.ID, runtime.ContainerRemoveOptions{Force: opts.Force, RemoveVolumes: true}); err != nil {
 			log.Warn("Warning removing `%s`: %v", container.Name, err)
 		}
+	}
+	if !opts.Purge {
+		return nil
+	}
+
+	if registered {
+		if err := RemoveImages(kraken, appName, serviceFilter); err != nil {
+			log.Warn("Warning removing images: %v", err)
+		}
+	}
+
+	if serviceFilter != "" {
+		if err := PurgeService(kraken, appName, serviceFilter); err != nil {
+			log.Warn("Warning: %v", err)
+		}
+		if registered {
+			log.Warn("Service `%s` in app `%s` removed.", serviceFilter, appName)
+		}
+		return nil
+	}
+
+	if err := PurgeApp(kraken, appName, nil); err != nil {
+		log.Warn("Warning: %v", err)
+	}
+	RemoveNetworks(kraken, appName)
+	if registered {
+		if err := store.DeleteApp(appName); err != nil {
+			return err
+		}
+		log.Warn("Application `%s` removed.", appName)
 	}
 	return nil
 }
@@ -330,7 +384,7 @@ func RemoveImages(kraken *app.Kraken, appName, serviceFilter string) error {
 		if err != nil || !exists {
 			continue
 		}
-		if err := rt.ImageRemove(ctx, imageName, false); err != nil {
+		if err := rt.ImageRemove(ctx, imageName, runtime.ImageRemoveOptions{}); err != nil {
 			if !errdefs.IsConflict(err) {
 				log.Warn("Warning removing image `%s`: %v", imageName, err)
 			}

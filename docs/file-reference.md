@@ -41,9 +41,9 @@ services:
 
 The `~key` is a comma-separated list of environment names. For `dev,test` mode both `~dev` and `~dev,test` sections match. The matched section is merged into the parent and the `~key` is removed.
 
-For the example above, in `prod` mode the final config will include the `cache` and `worker` services, and `api` will have `restart: always`. Where a merged section lands relative to existing keys follows the source: `~prod` is written before `services:`, so `cache`/`worker` are merged in before `api`; a `~prod` block written after `services:` would instead merge its entries in after.
+For the example above, in `prod` mode the final config will include the `cache` and `worker` services, and `api` will have `restart: always`. Where a merged section lands relative to existing keys follows the source: `~prod` is written before `services:`, so `cache`/`worker` are merged in before `api`; a `~prod` section written after `services:` would instead merge its entries in after.
 
-To split prod-only additions into more than one block, YAML won't allow two `~prod:` keys at the same level — append `#<tag>` (e.g. `~prod#before`, `~prod#after`); anything from `#` onward is ignored when matching, it just makes the key unique.
+To split prod-only additions into more than one section, YAML won't allow two `~prod:` keys at the same level — append `#<tag>` (e.g. `~prod#before`, `~prod#after`); anything from `#` onward is ignored when matching, it just makes the key unique.
 
 ```yaml
 ~prod#before:

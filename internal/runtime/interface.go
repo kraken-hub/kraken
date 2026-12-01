@@ -108,6 +108,7 @@ type ContainerOptions struct {
 	AutoRemove      bool
 	Tty             bool
 	OpenStdin       bool
+	StdinOnce       bool          // close stdin when the attached client ends its input
 	Platform        string        // container platform, e.g. "linux/amd64"
 	PullPolicy      string        // always | missing | never (default: missing)
 	Build           *BuildOptions // nil when no build: section
@@ -147,8 +148,30 @@ type PortBinding struct {
 	Protocol      string
 }
 
-// ExecOptions holds configuration for running a command inside an existing container.
-type ExecOptions struct {
+// ContainerListOptions controls ContainerList.
+type ContainerListOptions struct {
+	All    bool              // include stopped containers
+	Labels map[string]string // label filter (AND); empty = no filter
+}
+
+// ContainerRemoveOptions controls ContainerRemove.
+type ContainerRemoveOptions struct {
+	Force         bool // remove a running container too
+	RemoveVolumes bool // remove anonymous volumes attached to the container
+}
+
+// ContainerLogsOptions controls log retrieval behaviour.
+type ContainerLogsOptions struct {
+	Follow     bool
+	Since      string // timestamp or relative duration, e.g. "42m"
+	Tail       string // "all" or number as string
+	Timestamps bool
+	Stdout     bool
+	Stderr     bool
+}
+
+// ContainerExecOptions holds configuration for running a command inside an existing container.
+type ContainerExecOptions struct {
 	Cmd         []string
 	Env         []string
 	Tty         bool
@@ -157,14 +180,32 @@ type ExecOptions struct {
 	WorkDir     string
 }
 
-// LogsOptions controls log retrieval behaviour.
-type LogsOptions struct {
-	Follow     bool
-	Since      string // timestamp or relative duration, e.g. "42m"
-	Tail       string // "all" or number as string
-	Timestamps bool
-	Stdout     bool
-	Stderr     bool
+// ContainerWaitOptions controls ContainerWait.
+type ContainerWaitOptions struct {
+	Removed bool // wait for the container's removal (auto-remove containers) instead of its next exit
+}
+
+// ContainerRunOptions controls ContainerRun.
+type ContainerRunOptions struct {
+	AutoRemove bool // must match the container's AutoRemove setting
+	Tty        bool // the container was created with a TTY
+}
+
+// ContainerResizeOptions controls ContainerResize.
+type ContainerResizeOptions struct {
+	Exec   bool // id is an exec session, not a container
+	Height uint
+	Width  uint
+}
+
+// ImageRemoveOptions controls ImageRemove.
+type ImageRemoveOptions struct {
+	Force bool
+}
+
+// VolumeRemoveOptions controls VolumeRemove.
+type VolumeRemoveOptions struct {
+	Force bool
 }
 
 // Runtime abstracts all container operations so that Docker and Podman
@@ -175,7 +216,7 @@ type Runtime interface {
 	// --- Container lifecycle ---
 
 	// ContainerCreate creates (but does not start) a container.
-	ContainerCreate(ctx context.Context, cfg *ContainerOptions) (id string, err error)
+	ContainerCreate(ctx context.Context, opts *ContainerOptions) (id string, err error)
 
 	// ContainerStart starts a created or stopped container.
 	ContainerStart(ctx context.Context, id string) error
@@ -185,15 +226,15 @@ type Runtime interface {
 	ContainerStop(ctx context.Context, id string, timeout *time.Duration) error
 
 	// ContainerRemove removes a container.
-	ContainerRemove(ctx context.Context, id string, force bool, removeVolumes bool) error
+	ContainerRemove(ctx context.Context, id string, opts ContainerRemoveOptions) error
 
 	// ContainerRestart stops and then starts a container.
 	ContainerRestart(ctx context.Context, id string, timeout *time.Duration) error
 
 	// --- Inspection ---
 
-	// ContainerList lists containers.  labels is an optional label filter (AND).
-	ContainerList(ctx context.Context, all bool, labels map[string]string) ([]ContainerInfo, error)
+	// ContainerList lists containers.
+	ContainerList(ctx context.Context, opts ContainerListOptions) ([]ContainerInfo, error)
 
 	// ContainerInspect returns detailed information about one container.
 	ContainerInspect(ctx context.Context, id string) (*ContainerInfo, error)
@@ -213,24 +254,28 @@ type Runtime interface {
 	// --- I/O ---
 
 	// ContainerLogs returns a stream of log output.  The caller must close the reader.
-	ContainerLogs(ctx context.Context, id string, opts LogsOptions) (io.ReadCloser, error)
+	ContainerLogs(ctx context.Context, id string, opts ContainerLogsOptions) (io.ReadCloser, error)
 
 	// ContainerExec runs a command inside an existing container and connects the
-	// provided streams.  It blocks until the command exits unless cfg.Detach is true.
+	// provided streams.  It blocks until the command exits unless opts.Detach is true.
 	// Returns the exit code of the command (0 for detached execs).
-	ContainerExec(ctx context.Context, id string, cfg ExecOptions, in io.ReadCloser, out, errW io.Writer) (int, error)
+	ContainerExec(ctx context.Context, id string, opts ContainerExecOptions, in io.ReadCloser, out, errW io.Writer) (int, error)
 
-	// ContainerWait waits for a container to reach a non-running state.
+	// ContainerWait waits for the container's next exit, or for its removal when
+	// opts.Removed is true (for auto-remove containers). It can be called before the
+	// container is started: a created container is not treated as exited.
 	// It returns channels for the exit code and any error.
-	ContainerWait(ctx context.Context, id string) (<-chan int64, <-chan error)
+	ContainerWait(ctx context.Context, id string, opts ContainerWaitOptions) (<-chan int64, <-chan error)
 
 	// ContainerRun attaches to a container's I/O streams, starts it, and blocks
-	// until the container exits. Attach happens before start so no output is lost.
+	// until the container exits (and is removed, when opts.AutoRemove is true — it
+	// must match the container's AutoRemove setting). Attach and wait happen
+	// before start so no output or exit status is lost.
 	// Returns the container exit code.
-	ContainerRun(ctx context.Context, id string, tty bool, in io.ReadCloser, out, errW io.Writer) (int, error)
+	ContainerRun(ctx context.Context, id string, opts ContainerRunOptions, in io.ReadCloser, out, errW io.Writer) (int, error)
 
 	// ContainerResize resizes the TTY of a running container or exec session.
-	ContainerResize(ctx context.Context, id string, isExec bool, height, width uint) error
+	ContainerResize(ctx context.Context, id string, opts ContainerResizeOptions) error
 
 	// --- Images ---
 
@@ -238,7 +283,7 @@ type Runtime interface {
 	ImagePull(ctx context.Context, name, platform string, out io.Writer) error
 
 	// ImageBuild builds an image from a BuildOptions and streams output to out.
-	ImageBuild(ctx context.Context, cfg *BuildOptions, out io.Writer) error
+	ImageBuild(ctx context.Context, opts *BuildOptions, out io.Writer) error
 
 	// ImageExists returns true when the named image is present locally.
 	ImageExists(ctx context.Context, name string) (bool, error)
@@ -247,7 +292,7 @@ type Runtime interface {
 	ImageVolumes(ctx context.Context, name string) ([]string, error)
 
 	// ImageRemove removes a local image.
-	ImageRemove(ctx context.Context, name string, force bool) error
+	ImageRemove(ctx context.Context, name string, opts ImageRemoveOptions) error
 
 	// --- Networks ---
 
@@ -272,7 +317,7 @@ type Runtime interface {
 	VolumeCreate(ctx context.Context, opts VolumeCreateOptions) error
 
 	// VolumeRemove removes a named volume.
-	VolumeRemove(ctx context.Context, name string, force bool) error
+	VolumeRemove(ctx context.Context, name string, opts VolumeRemoveOptions) error
 
 	// VolumeExists returns true when the named volume exists.
 	VolumeExists(ctx context.Context, name string) (bool, error)

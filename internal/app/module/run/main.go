@@ -9,6 +9,7 @@ import (
 
 	"github.com/kraken-hub/kraken/internal/app"
 	"github.com/kraken-hub/kraken/internal/app/util"
+	"github.com/kraken-hub/kraken/internal/runtime"
 	"github.com/kraken-hub/kraken/internal/store"
 	"github.com/kraken-hub/kraken/pkg/yaml"
 )
@@ -118,7 +119,7 @@ func doInit(kraken *app.Kraken) {
 				}
 			}
 
-			tty := !flagNonInteractive && util.IsTerminal()
+			tty, pipeStdin := util.StdinMode(util.IsStdinTerminal(), util.IsTerminal(), flagNonInteractive, flagDetach)
 
 			if flagDetach {
 				containerCfg.Name = fmt.Sprintf("%s.%s_detach_%d", serviceName, appName, os.Getpid())
@@ -152,7 +153,9 @@ func doInit(kraken *app.Kraken) {
 				os.Exit(2)
 			}
 			containerCfg.Tty = tty
-			containerCfg.OpenStdin = tty
+			containerCfg.OpenStdin = tty || pipeStdin
+			// Closes the container's stdin when the attached input ends.
+			containerCfg.StdinOnce = pipeStdin
 			containerCfg.Cmd = cmdArgs
 
 			if flagWorkDir != "" {
@@ -213,11 +216,11 @@ func doInit(kraken *app.Kraken) {
 			}
 
 			var in = kraken.In()
-			if !tty {
+			if !tty && !pipeStdin {
 				in = nil
 			}
 
-			exitCode, err := rt.ContainerRun(ctx, containerID, tty, in, kraken.Out(), kraken.Err())
+			exitCode, err := rt.ContainerRun(ctx, containerID, runtime.ContainerRunOptions{AutoRemove: containerCfg.AutoRemove, Tty: tty}, in, kraken.Out(), kraken.Err())
 			if err != nil {
 				return err
 			}
@@ -240,7 +243,7 @@ func doInit(kraken *app.Kraken) {
 	cmd.Flags().StringVar(&flagIP, "ip", "", "Static IPv4 address on kraken_net (service ipv4_address values are not applied)")
 	cmd.Flags().StringArrayVar(&flagNetworks, "network", nil, "Join an extra network by its full name from \"docker network ls\" (repeatable)")
 	cmd.Flags().StringVar(&flagNetworkMode, "network-mode", "", "Network mode: bridge, host, none, container:<name>, service:<name> (default: service network_mode)")
-	cmd.Flags().BoolVar(&flagNonInteractive, "non-interactive", false, "Non-interactive mode")
+	cmd.Flags().BoolVar(&flagNonInteractive, "non-interactive", false, "No TTY and no stdin")
 	cmd.Flags().StringArrayVarP(&flagPublish, "publish", "p", nil, "Publish a container port to the host ([ip:]hostPort:containerPort[/proto])")
 	cmd.Flags().StringVarP(&flagWorkDir, "workdir", "w", "", "Working directory inside the container")
 

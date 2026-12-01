@@ -26,7 +26,7 @@ func doInit(kraken *app.Kraken) {
 					return err
 				}
 				opts := util.CreateOptions{Start: true, Profiles: profiles, Existing: existing}
-				if err := util.RemoveContainers(kraken, appName, serviceFilter, true); err != nil {
+				if err := util.RemoveContainers(kraken, appName, serviceFilter, util.RemoveOptions{Force: true}); err != nil {
 					return err
 				}
 				return util.CreateContainers(kraken, appName, serviceFilter, opts)

@@ -318,7 +318,7 @@ func ConnectNetworks(kraken *app.Kraken, appName, serviceName, containerID strin
 	}
 	err := connectNetworks(kraken, appName, serviceName, containerID, cfg, globalNetworkID, appNetworkID)
 	if err != nil {
-		if rmErr := kraken.Runtime().ContainerRemove(kraken.Context(), containerID, true, true); rmErr != nil {
+		if rmErr := kraken.Runtime().ContainerRemove(kraken.Context(), containerID, runtime.ContainerRemoveOptions{Force: true, RemoveVolumes: true}); rmErr != nil {
 			kraken.Logger().Warn("Warning removing container `%s`: %v", cfg.Name, rmErr)
 		}
 	}

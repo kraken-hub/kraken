@@ -47,7 +47,7 @@ func doInit(kraken *app.Kraken) {
 				tail = "all"
 			}
 
-			rc, err := rt.ContainerLogs(ctx, info.ID, runtime.LogsOptions{
+			rc, err := rt.ContainerLogs(ctx, info.ID, runtime.ContainerLogsOptions{
 				Follow:     flagFollow,
 				Since:      flagSince,
 				Tail:       tail,

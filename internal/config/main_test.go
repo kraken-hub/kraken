@@ -210,6 +210,51 @@ services:
 	}
 }
 
+func TestPrepareYaml_EnvSection_KeepsBlankLineBeforeSection(t *testing.T) {
+	// The first service merged from a ~env section takes over the blank
+	// line written before the section key (and its absence) - the next
+	// services keep their own.
+	doc := `
+services:
+  api:
+    image: myapp
+
+  ~prod:
+    cache:
+      image: redis
+
+    worker:
+      image: myapp
+  ~prod#tail:
+    mail:
+      image: mailer
+`
+	node := mustLoadNode(t, doc)
+	if err := PrepareYaml(node, "prod"); err != nil {
+		t.Fatalf("PrepareYaml failed: %v", err)
+	}
+
+	out, err := yaml.Dump(node)
+	if err != nil {
+		t.Fatalf("yaml.Dump failed: %v", err)
+	}
+	want := `services:
+  api:
+    image: myapp
+
+  cache:
+    image: redis
+
+  worker:
+    image: myapp
+  mail:
+    image: mailer
+`
+	if string(out) != want {
+		t.Fatalf("got:\n%s\nwant:\n%s", out, want)
+	}
+}
+
 func TestPrepareYaml_EnvSection_HashDisambiguatorBothSidesOfServices(t *testing.T) {
 	// "~prod#before" and "~prod#after" are distinct YAML keys (avoiding
 	// the duplicate-key parse error a plain repeated "~prod:" would cause)

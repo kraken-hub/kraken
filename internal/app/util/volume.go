@@ -189,7 +189,7 @@ func removeVolumesByPrefix(kraken *app.Kraken, prefix string) error {
 		return fmt.Errorf("list volumes: %w", err)
 	}
 	for _, name := range names {
-		if err := rt.VolumeRemove(ctx, name, false); err != nil {
+		if err := rt.VolumeRemove(ctx, name, runtime.VolumeRemoveOptions{}); err != nil {
 			log.Warn("Warning removing volume `%s`: %v", name, err)
 		} else {
 			log.Info("Volume `%s` removed.", name)

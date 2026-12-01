@@ -15,43 +15,43 @@ import (
 // Any method invoked without its function field set panics loudly so
 // unexpected calls fail the test instead of silently returning zero values.
 type fakeRuntime struct {
-	ContainerCreateFn       func(ctx context.Context, cfg *runtime.ContainerOptions) (string, error)
+	ContainerCreateFn       func(ctx context.Context, opts *runtime.ContainerOptions) (string, error)
 	ContainerStartFn        func(ctx context.Context, id string) error
 	ContainerStopFn         func(ctx context.Context, id string, timeout *time.Duration) error
-	ContainerRemoveFn       func(ctx context.Context, id string, force, removeVolumes bool) error
+	ContainerRemoveFn       func(ctx context.Context, id string, opts runtime.ContainerRemoveOptions) error
 	ContainerRestartFn      func(ctx context.Context, id string, timeout *time.Duration) error
-	ContainerListFn         func(ctx context.Context, all bool, labels map[string]string) ([]runtime.ContainerInfo, error)
+	ContainerListFn         func(ctx context.Context, opts runtime.ContainerListOptions) ([]runtime.ContainerInfo, error)
 	ContainerInspectFn      func(ctx context.Context, id string) (*runtime.ContainerInfo, error)
 	ContainerExistsFn       func(ctx context.Context, nameOrID string) (bool, error)
 	ContainerGetRunConfigFn func(ctx context.Context, nameOrID string) (*runtime.ContainerRunConfig, error)
 	ContainerNetworkIPFn    func(ctx context.Context, nameOrID, networkName string) (string, error)
-	ContainerLogsFn         func(ctx context.Context, id string, opts runtime.LogsOptions) (io.ReadCloser, error)
-	ContainerExecFn         func(ctx context.Context, id string, cfg runtime.ExecOptions, in io.ReadCloser, out, errW io.Writer) (int, error)
-	ContainerWaitFn         func(ctx context.Context, id string) (<-chan int64, <-chan error)
-	ContainerRunFn          func(ctx context.Context, id string, tty bool, in io.ReadCloser, out, errW io.Writer) (int, error)
-	ContainerResizeFn       func(ctx context.Context, id string, isExec bool, height, width uint) error
+	ContainerLogsFn         func(ctx context.Context, id string, opts runtime.ContainerLogsOptions) (io.ReadCloser, error)
+	ContainerExecFn         func(ctx context.Context, id string, opts runtime.ContainerExecOptions, in io.ReadCloser, out, errW io.Writer) (int, error)
+	ContainerWaitFn         func(ctx context.Context, id string, opts runtime.ContainerWaitOptions) (<-chan int64, <-chan error)
+	ContainerRunFn          func(ctx context.Context, id string, opts runtime.ContainerRunOptions, in io.ReadCloser, out, errW io.Writer) (int, error)
+	ContainerResizeFn       func(ctx context.Context, id string, opts runtime.ContainerResizeOptions) error
 	ImagePullFn             func(ctx context.Context, image, platform string, out io.Writer) error
-	ImageBuildFn            func(ctx context.Context, cfg *runtime.BuildOptions, out io.Writer) error
+	ImageBuildFn            func(ctx context.Context, opts *runtime.BuildOptions, out io.Writer) error
 	ImageExistsFn           func(ctx context.Context, image string) (bool, error)
 	ImageVolumesFn          func(ctx context.Context, image string) ([]string, error)
-	ImageRemoveFn           func(ctx context.Context, image string, force bool) error
+	ImageRemoveFn           func(ctx context.Context, image string, opts runtime.ImageRemoveOptions) error
 	NetworkCreateFn         func(ctx context.Context, opts runtime.NetworkCreateOptions) (string, error)
 	NetworkListFn           func(ctx context.Context, labels map[string]string) ([]runtime.NetworkInfo, error)
 	NetworkRemoveFn         func(ctx context.Context, id string) error
 	NetworkExistsFn         func(ctx context.Context, name string) (bool, string, error)
 	NetworkConnectFn        func(ctx context.Context, networkID, containerID string, opts runtime.NetworkConnectOptions) error
 	VolumeCreateFn          func(ctx context.Context, opts runtime.VolumeCreateOptions) error
-	VolumeRemoveFn          func(ctx context.Context, name string, force bool) error
+	VolumeRemoveFn          func(ctx context.Context, name string, opts runtime.VolumeRemoveOptions) error
 	VolumeExistsFn          func(ctx context.Context, name string) (bool, error)
 	VolumeListFn            func(ctx context.Context, namePrefix string) ([]string, error)
 	ServerVersionFn         func(ctx context.Context) (string, error)
 }
 
-func (f *fakeRuntime) ContainerCreate(ctx context.Context, cfg *runtime.ContainerOptions) (string, error) {
+func (f *fakeRuntime) ContainerCreate(ctx context.Context, opts *runtime.ContainerOptions) (string, error) {
 	if f.ContainerCreateFn == nil {
 		panic("ContainerCreate not implemented")
 	}
-	return f.ContainerCreateFn(ctx, cfg)
+	return f.ContainerCreateFn(ctx, opts)
 }
 
 func (f *fakeRuntime) ContainerStart(ctx context.Context, id string) error {
@@ -68,11 +68,11 @@ func (f *fakeRuntime) ContainerStop(ctx context.Context, id string, timeout *tim
 	return f.ContainerStopFn(ctx, id, timeout)
 }
 
-func (f *fakeRuntime) ContainerRemove(ctx context.Context, id string, force bool, removeVolumes bool) error {
+func (f *fakeRuntime) ContainerRemove(ctx context.Context, id string, opts runtime.ContainerRemoveOptions) error {
 	if f.ContainerRemoveFn == nil {
 		panic("ContainerRemove not implemented")
 	}
-	return f.ContainerRemoveFn(ctx, id, force, removeVolumes)
+	return f.ContainerRemoveFn(ctx, id, opts)
 }
 
 func (f *fakeRuntime) ContainerRestart(ctx context.Context, id string, timeout *time.Duration) error {
@@ -82,11 +82,11 @@ func (f *fakeRuntime) ContainerRestart(ctx context.Context, id string, timeout *
 	return f.ContainerRestartFn(ctx, id, timeout)
 }
 
-func (f *fakeRuntime) ContainerList(ctx context.Context, all bool, labels map[string]string) ([]runtime.ContainerInfo, error) {
+func (f *fakeRuntime) ContainerList(ctx context.Context, opts runtime.ContainerListOptions) ([]runtime.ContainerInfo, error) {
 	if f.ContainerListFn == nil {
 		panic("ContainerList not implemented")
 	}
-	return f.ContainerListFn(ctx, all, labels)
+	return f.ContainerListFn(ctx, opts)
 }
 
 func (f *fakeRuntime) ContainerInspect(ctx context.Context, id string) (*runtime.ContainerInfo, error) {
@@ -117,39 +117,39 @@ func (f *fakeRuntime) ContainerNetworkIP(ctx context.Context, nameOrID, networkN
 	return f.ContainerNetworkIPFn(ctx, nameOrID, networkName)
 }
 
-func (f *fakeRuntime) ContainerLogs(ctx context.Context, id string, opts runtime.LogsOptions) (io.ReadCloser, error) {
+func (f *fakeRuntime) ContainerLogs(ctx context.Context, id string, opts runtime.ContainerLogsOptions) (io.ReadCloser, error) {
 	if f.ContainerLogsFn == nil {
 		panic("ContainerLogs not implemented")
 	}
 	return f.ContainerLogsFn(ctx, id, opts)
 }
 
-func (f *fakeRuntime) ContainerExec(ctx context.Context, id string, cfg runtime.ExecOptions, in io.ReadCloser, out, errW io.Writer) (int, error) {
+func (f *fakeRuntime) ContainerExec(ctx context.Context, id string, opts runtime.ContainerExecOptions, in io.ReadCloser, out, errW io.Writer) (int, error) {
 	if f.ContainerExecFn == nil {
 		panic("ContainerExec not implemented")
 	}
-	return f.ContainerExecFn(ctx, id, cfg, in, out, errW)
+	return f.ContainerExecFn(ctx, id, opts, in, out, errW)
 }
 
-func (f *fakeRuntime) ContainerWait(ctx context.Context, id string) (<-chan int64, <-chan error) {
+func (f *fakeRuntime) ContainerWait(ctx context.Context, id string, opts runtime.ContainerWaitOptions) (<-chan int64, <-chan error) {
 	if f.ContainerWaitFn == nil {
 		panic("ContainerWait not implemented")
 	}
-	return f.ContainerWaitFn(ctx, id)
+	return f.ContainerWaitFn(ctx, id, opts)
 }
 
-func (f *fakeRuntime) ContainerRun(ctx context.Context, id string, tty bool, in io.ReadCloser, out, errW io.Writer) (int, error) {
+func (f *fakeRuntime) ContainerRun(ctx context.Context, id string, opts runtime.ContainerRunOptions, in io.ReadCloser, out, errW io.Writer) (int, error) {
 	if f.ContainerRunFn == nil {
 		panic("ContainerRun not implemented")
 	}
-	return f.ContainerRunFn(ctx, id, tty, in, out, errW)
+	return f.ContainerRunFn(ctx, id, opts, in, out, errW)
 }
 
-func (f *fakeRuntime) ContainerResize(ctx context.Context, id string, isExec bool, height, width uint) error {
+func (f *fakeRuntime) ContainerResize(ctx context.Context, id string, opts runtime.ContainerResizeOptions) error {
 	if f.ContainerResizeFn == nil {
 		panic("ContainerResize not implemented")
 	}
-	return f.ContainerResizeFn(ctx, id, isExec, height, width)
+	return f.ContainerResizeFn(ctx, id, opts)
 }
 
 func (f *fakeRuntime) ImagePull(ctx context.Context, image, platform string, out io.Writer) error {
@@ -159,11 +159,11 @@ func (f *fakeRuntime) ImagePull(ctx context.Context, image, platform string, out
 	return f.ImagePullFn(ctx, image, platform, out)
 }
 
-func (f *fakeRuntime) ImageBuild(ctx context.Context, cfg *runtime.BuildOptions, out io.Writer) error {
+func (f *fakeRuntime) ImageBuild(ctx context.Context, opts *runtime.BuildOptions, out io.Writer) error {
 	if f.ImageBuildFn == nil {
 		panic("ImageBuild not implemented")
 	}
-	return f.ImageBuildFn(ctx, cfg, out)
+	return f.ImageBuildFn(ctx, opts, out)
 }
 
 func (f *fakeRuntime) ImageExists(ctx context.Context, image string) (bool, error) {
@@ -180,11 +180,11 @@ func (f *fakeRuntime) ImageVolumes(ctx context.Context, image string) ([]string,
 	return f.ImageVolumesFn(ctx, image)
 }
 
-func (f *fakeRuntime) ImageRemove(ctx context.Context, image string, force bool) error {
+func (f *fakeRuntime) ImageRemove(ctx context.Context, image string, opts runtime.ImageRemoveOptions) error {
 	if f.ImageRemoveFn == nil {
 		panic("ImageRemove not implemented")
 	}
-	return f.ImageRemoveFn(ctx, image, force)
+	return f.ImageRemoveFn(ctx, image, opts)
 }
 
 func (f *fakeRuntime) NetworkCreate(ctx context.Context, opts runtime.NetworkCreateOptions) (string, error) {
@@ -229,11 +229,11 @@ func (f *fakeRuntime) VolumeCreate(ctx context.Context, opts runtime.VolumeCreat
 	return f.VolumeCreateFn(ctx, opts)
 }
 
-func (f *fakeRuntime) VolumeRemove(ctx context.Context, name string, force bool) error {
+func (f *fakeRuntime) VolumeRemove(ctx context.Context, name string, opts runtime.VolumeRemoveOptions) error {
 	if f.VolumeRemoveFn == nil {
 		panic("VolumeRemove not implemented")
 	}
-	return f.VolumeRemoveFn(ctx, name, force)
+	return f.VolumeRemoveFn(ctx, name, opts)
 }
 
 func (f *fakeRuntime) VolumeExists(ctx context.Context, name string) (bool, error) {

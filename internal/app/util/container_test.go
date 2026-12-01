@@ -341,7 +341,7 @@ func TestStartContainers(t *testing.T) {
 	t.Run("starts filtered service only", func(t *testing.T) {
 		var started []string
 		rt := &fakeRuntime{
-			ContainerListFn: func(ctx context.Context, all bool, labels map[string]string) ([]runtime.ContainerInfo, error) {
+			ContainerListFn: func(ctx context.Context, opts runtime.ContainerListOptions) ([]runtime.ContainerInfo, error) {
 				return []runtime.ContainerInfo{
 					{ID: "1", Name: "web.myapp", Labels: map[string]string{LabelService: "web"}},
 					{ID: "2", Name: "db.myapp", Labels: map[string]string{LabelService: "db"}},
@@ -364,7 +364,7 @@ func TestStartContainers(t *testing.T) {
 	t.Run("starts all when no filter", func(t *testing.T) {
 		var started []string
 		rt := &fakeRuntime{
-			ContainerListFn: func(ctx context.Context, all bool, labels map[string]string) ([]runtime.ContainerInfo, error) {
+			ContainerListFn: func(ctx context.Context, opts runtime.ContainerListOptions) ([]runtime.ContainerInfo, error) {
 				return []runtime.ContainerInfo{
 					{ID: "1", Name: "web.myapp", Labels: map[string]string{LabelService: "web"}},
 					{ID: "2", Name: "db.myapp", Labels: map[string]string{LabelService: "db"}},
@@ -387,7 +387,7 @@ func TestStartContainers(t *testing.T) {
 
 	t.Run("start error is logged, not fatal", func(t *testing.T) {
 		rt := &fakeRuntime{
-			ContainerListFn: func(ctx context.Context, all bool, labels map[string]string) ([]runtime.ContainerInfo, error) {
+			ContainerListFn: func(ctx context.Context, opts runtime.ContainerListOptions) ([]runtime.ContainerInfo, error) {
 				return []runtime.ContainerInfo{{ID: "1", Name: "web.myapp", Labels: map[string]string{LabelService: "web"}}}, nil
 			},
 			ContainerStartFn: func(ctx context.Context, id string) error {
@@ -402,7 +402,7 @@ func TestStartContainers(t *testing.T) {
 
 	t.Run("ContainerList error propagates", func(t *testing.T) {
 		rt := &fakeRuntime{
-			ContainerListFn: func(ctx context.Context, all bool, labels map[string]string) ([]runtime.ContainerInfo, error) {
+			ContainerListFn: func(ctx context.Context, opts runtime.ContainerListOptions) ([]runtime.ContainerInfo, error) {
 				return nil, errors.New("boom")
 			},
 		}
@@ -417,7 +417,7 @@ func TestStopContainers(t *testing.T) {
 	t.Run("stops only running containers matching filter", func(t *testing.T) {
 		var stopped []string
 		rt := &fakeRuntime{
-			ContainerListFn: func(ctx context.Context, all bool, labels map[string]string) ([]runtime.ContainerInfo, error) {
+			ContainerListFn: func(ctx context.Context, opts runtime.ContainerListOptions) ([]runtime.ContainerInfo, error) {
 				return []runtime.ContainerInfo{
 					{ID: "1", Name: "web.myapp", State: "running", Labels: map[string]string{LabelService: "web"}},
 					{ID: "2", Name: "db.myapp", State: "exited", Labels: map[string]string{LabelService: "db"}},
@@ -441,7 +441,7 @@ func TestStopContainers(t *testing.T) {
 
 	t.Run("stop error is logged, not fatal", func(t *testing.T) {
 		rt := &fakeRuntime{
-			ContainerListFn: func(ctx context.Context, all bool, labels map[string]string) ([]runtime.ContainerInfo, error) {
+			ContainerListFn: func(ctx context.Context, opts runtime.ContainerListOptions) ([]runtime.ContainerInfo, error) {
 				return []runtime.ContainerInfo{{ID: "1", Name: "web.myapp", State: "running", Labels: map[string]string{LabelService: "web"}}}, nil
 			},
 			ContainerStopFn: func(ctx context.Context, id string, timeout *time.Duration) error {
@@ -456,25 +456,27 @@ func TestStopContainers(t *testing.T) {
 }
 
 func TestRemoveContainers(t *testing.T) {
+	t.Setenv("KRAKEN_HOME", t.TempDir())
+
 	t.Run("removes filtered service only", func(t *testing.T) {
 		var removed []string
 		rt := &fakeRuntime{
-			ContainerListFn: func(ctx context.Context, all bool, labels map[string]string) ([]runtime.ContainerInfo, error) {
+			ContainerListFn: func(ctx context.Context, opts runtime.ContainerListOptions) ([]runtime.ContainerInfo, error) {
 				return []runtime.ContainerInfo{
 					{ID: "1", Name: "web.myapp", Labels: map[string]string{LabelService: "web"}},
 					{ID: "2", Name: "db.myapp", Labels: map[string]string{LabelService: "db"}},
 				}, nil
 			},
-			ContainerRemoveFn: func(ctx context.Context, id string, force, removeVolumes bool) error {
+			ContainerRemoveFn: func(ctx context.Context, id string, opts runtime.ContainerRemoveOptions) error {
 				removed = append(removed, id)
-				if !removeVolumes {
-					t.Error("expected removeVolumes=true")
+				if !opts.RemoveVolumes {
+					t.Error("expected RemoveVolumes=true")
 				}
 				return nil
 			},
 		}
 		tk := newTestKraken(t, rt)
-		if err := RemoveContainers(tk.Kraken, "myapp", "db", true); err != nil {
+		if err := RemoveContainers(tk.Kraken, "myapp", "db", RemoveOptions{Force: true}); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 		if !reflect.DeepEqual(removed, []string{"2"}) {
@@ -484,16 +486,150 @@ func TestRemoveContainers(t *testing.T) {
 
 	t.Run("remove error is logged, not fatal", func(t *testing.T) {
 		rt := &fakeRuntime{
-			ContainerListFn: func(ctx context.Context, all bool, labels map[string]string) ([]runtime.ContainerInfo, error) {
+			ContainerListFn: func(ctx context.Context, opts runtime.ContainerListOptions) ([]runtime.ContainerInfo, error) {
 				return []runtime.ContainerInfo{{ID: "1", Name: "web.myapp", Labels: map[string]string{LabelService: "web"}}}, nil
 			},
-			ContainerRemoveFn: func(ctx context.Context, id string, force, removeVolumes bool) error {
+			ContainerRemoveFn: func(ctx context.Context, id string, opts runtime.ContainerRemoveOptions) error {
 				return errors.New("boom")
 			},
 		}
 		tk := newTestKraken(t, rt)
-		if err := RemoveContainers(tk.Kraken, "myapp", "", false); err != nil {
+		if err := RemoveContainers(tk.Kraken, "myapp", "", RemoveOptions{}); err != nil {
 			t.Fatalf("unexpected error: %v", err)
+		}
+	})
+}
+
+func TestRemoveContainersPurge(t *testing.T) {
+	t.Setenv("KRAKEN_HOME", t.TempDir())
+
+	// purgeRuntime records what gets removed. Image calls are left unset, so
+	// the fake panics if an unregistered app tries to remove images.
+	type removed struct{ containers, volumes, networks []string }
+	purgeRuntime := func(appName string, r *removed) *fakeRuntime {
+		return &fakeRuntime{
+			ContainerListFn: func(ctx context.Context, opts runtime.ContainerListOptions) ([]runtime.ContainerInfo, error) {
+				return []runtime.ContainerInfo{
+					{ID: "c-web", Name: "web." + appName, Labels: map[string]string{LabelService: "web"}},
+				}, nil
+			},
+			ContainerRemoveFn: func(ctx context.Context, id string, opts runtime.ContainerRemoveOptions) error {
+				r.containers = append(r.containers, id)
+				return nil
+			},
+			VolumeListFn: func(ctx context.Context, prefix string) ([]string, error) {
+				return []string{prefix + "data"}, nil
+			},
+			VolumeRemoveFn: func(ctx context.Context, name string, opts runtime.VolumeRemoveOptions) error {
+				r.volumes = append(r.volumes, name)
+				return nil
+			},
+			NetworkListFn: func(ctx context.Context, labels map[string]string) ([]runtime.NetworkInfo, error) {
+				return nil, nil
+			},
+			NetworkExistsFn: func(ctx context.Context, name string) (bool, string, error) {
+				return true, "net-id", nil
+			},
+			NetworkRemoveFn: func(ctx context.Context, id string) error {
+				r.networks = append(r.networks, id)
+				return nil
+			},
+		}
+	}
+
+	t.Run("unregistered app warns and removes leftovers only", func(t *testing.T) {
+		var r removed
+		tk := newTestKraken(t, purgeRuntime("ghostapp", &r))
+		if err := RemoveContainers(tk.Kraken, "ghostapp", "", RemoveOptions{Force: true, Purge: true}); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		out := tk.stdout()
+		if !strings.Contains(out, "Application `ghostapp` not found.") {
+			t.Errorf("missing not-found warning, got:\n%s", out)
+		}
+		if strings.Contains(out, "Application `ghostapp` removed.") || strings.Contains(out, "Warning removing images") {
+			t.Errorf("unexpected removal message, got:\n%s", out)
+		}
+		if !reflect.DeepEqual(r.containers, []string{"c-web"}) {
+			t.Errorf("containers = %v", r.containers)
+		}
+		if !reflect.DeepEqual(r.volumes, []string{"kraken_vol.ghostapp.data"}) {
+			t.Errorf("volumes = %v", r.volumes)
+		}
+		if !reflect.DeepEqual(r.networks, []string{"net-id"}) {
+			t.Errorf("networks = %v", r.networks)
+		}
+	})
+
+	t.Run("unregistered app with service filter warns, no removed message", func(t *testing.T) {
+		var r removed
+		tk := newTestKraken(t, purgeRuntime("ghostapp", &r))
+		if err := RemoveContainers(tk.Kraken, "ghostapp", "web", RemoveOptions{Force: true, Purge: true}); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		out := tk.stdout()
+		if !strings.Contains(out, "Application `ghostapp` not found.") {
+			t.Errorf("missing not-found warning, got:\n%s", out)
+		}
+		if strings.Contains(out, "Service `web` in app `ghostapp` removed.") {
+			t.Errorf("unexpected removal message, got:\n%s", out)
+		}
+		if !reflect.DeepEqual(r.volumes, []string{"kraken_vol.ghostapp.web.data"}) {
+			t.Errorf("volumes = %v", r.volumes)
+		}
+		if r.networks != nil {
+			t.Errorf("networks = %v, want none for a service purge", r.networks)
+		}
+	})
+
+	t.Run("unregistered app without purge warns, removes containers only", func(t *testing.T) {
+		var r removed
+		tk := newTestKraken(t, purgeRuntime("ghostapp", &r))
+		if err := RemoveContainers(tk.Kraken, "ghostapp", "", RemoveOptions{Force: true}); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if out := tk.stdout(); !strings.Contains(out, "Application `ghostapp` not found.") {
+			t.Errorf("missing not-found warning, got:\n%s", out)
+		}
+		if !reflect.DeepEqual(r.containers, []string{"c-web"}) {
+			t.Errorf("containers = %v", r.containers)
+		}
+		if r.volumes != nil || r.networks != nil {
+			t.Errorf("volumes = %v, networks = %v, want none", r.volumes, r.networks)
+		}
+	})
+
+	t.Run("registered app removes images and store entry", func(t *testing.T) {
+		if err := store.SaveApp(&store.App{
+			Key: "purgeapp",
+			Value: store.AppValue{
+				Path:   "/app/purgeapp",
+				Config: store.AppConfig{Data: "services:\n  web:\n    image: nginx\n"},
+			},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		var r removed
+		var images []string
+		rt := purgeRuntime("purgeapp", &r)
+		rt.ImageExistsFn = func(ctx context.Context, image string) (bool, error) { return true, nil }
+		rt.ImageRemoveFn = func(ctx context.Context, image string, opts runtime.ImageRemoveOptions) error {
+			images = append(images, image)
+			return nil
+		}
+		tk := newTestKraken(t, rt)
+		if err := RemoveContainers(tk.Kraken, "purgeapp", "", RemoveOptions{Force: true, Purge: true}); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if !reflect.DeepEqual(images, []string{"nginx"}) {
+			t.Errorf("images = %v", images)
+		}
+		if exists, _ := store.AppExists("purgeapp"); exists {
+			t.Error("store entry not deleted")
+		}
+		out := tk.stdout()
+		if !strings.Contains(out, "Application `purgeapp` removed.") || strings.Contains(out, "not found") {
+			t.Errorf("unexpected output:\n%s", out)
 		}
 	})
 }
@@ -524,7 +660,7 @@ func TestRemoveImages(t *testing.T) {
 			ImageExistsFn: func(ctx context.Context, image string) (bool, error) {
 				return image == BuiltImageName("removeimgapp", "web") || image == "postgres", nil
 			},
-			ImageRemoveFn: func(ctx context.Context, image string, force bool) error {
+			ImageRemoveFn: func(ctx context.Context, image string, opts runtime.ImageRemoveOptions) error {
 				removedImages = append(removedImages, image)
 				return nil
 			},
@@ -553,7 +689,7 @@ func TestRemoveImages(t *testing.T) {
 		var removedImages []string
 		rt := &fakeRuntime{
 			ImageExistsFn: func(ctx context.Context, image string) (bool, error) { return true, nil },
-			ImageRemoveFn: func(ctx context.Context, image string, force bool) error {
+			ImageRemoveFn: func(ctx context.Context, image string, opts runtime.ImageRemoveOptions) error {
 				removedImages = append(removedImages, image)
 				return nil
 			},
@@ -580,7 +716,7 @@ func TestRemoveImages(t *testing.T) {
 		}
 		rt := &fakeRuntime{
 			ImageExistsFn: func(ctx context.Context, image string) (bool, error) { return true, nil },
-			ImageRemoveFn: func(ctx context.Context, image string, force bool) error {
+			ImageRemoveFn: func(ctx context.Context, image string, opts runtime.ImageRemoveOptions) error {
 				return errors.New("in use")
 			},
 		}
@@ -605,7 +741,7 @@ func TestRemoveImages(t *testing.T) {
 		}
 		rt := &fakeRuntime{
 			ImageExistsFn: func(ctx context.Context, image string) (bool, error) { return true, nil },
-			ImageRemoveFn: func(ctx context.Context, image string, force bool) error {
+			ImageRemoveFn: func(ctx context.Context, image string, opts runtime.ImageRemoveOptions) error {
 				return errdefs.ErrConflict.WithMessage(`conflict: unable to remove repository reference "web" (must force) - container abc123 is using its referenced image def456`)
 			},
 		}
@@ -1002,9 +1138,9 @@ func TestCreateContainersProfiles(t *testing.T) {
 func TestExistingServices(t *testing.T) {
 	var gotLabels map[string]string
 	rt := &fakeRuntime{
-		ContainerListFn: func(ctx context.Context, all bool, labels map[string]string) ([]runtime.ContainerInfo, error) {
-			gotLabels = labels
-			if !all {
+		ContainerListFn: func(ctx context.Context, opts runtime.ContainerListOptions) ([]runtime.ContainerInfo, error) {
+			gotLabels = opts.Labels
+			if !opts.All {
 				t.Error("expected stopped containers to be listed too")
 			}
 			return []runtime.ContainerInfo{

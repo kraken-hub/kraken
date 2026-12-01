@@ -23,7 +23,7 @@ func WaitWithDirective(kraken *app.Kraken, containerID, containerName string, de
 	log := kraken.Logger()
 	out := kraken.Out()
 
-	logs, err := rt.ContainerLogs(ctx, containerID, runtime.LogsOptions{
+	logs, err := rt.ContainerLogs(ctx, containerID, runtime.ContainerLogsOptions{
 		Follow: true,
 		Stdout: true,
 		Stderr: true,

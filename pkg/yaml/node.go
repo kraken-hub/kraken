@@ -289,6 +289,30 @@ func NewTag(value ast.Node, tag string) *ast.TagNode {
 // any node built or relocated outside of a real parse needs realigning to
 // its new position or the resulting text is not valid YAML, but that must
 // never happen to the original if it's still referenced elsewhere.
+// TakeOverLineBreak makes key render with the same leading blank line (or
+// none) as from, a key it replaces in the output - e.g. the first key of a
+// merged ~env section taking over the section key's place. Block output
+// prints a blank line before a key when its token's line is more than one
+// past its Prev token's line, so key's token gets from's line and Prev.
+// key's own token is replaced by a copy rather than mutated, so the token
+// stream it was parsed from stays intact.
+func TakeOverLineBreak(key, from ast.Node) {
+	if key == nil || from == nil {
+		return
+	}
+	src := from.GetToken()
+	s, ok := key.(*ast.StringNode)
+	if !ok || src == nil || src.Position == nil || s.Token == nil || s.Token.Position == nil {
+		return
+	}
+	tok := *s.Token
+	pos := *tok.Position
+	pos.Line = src.Position.Line
+	tok.Position = &pos
+	tok.Prev = src.Prev
+	s.Token = &tok
+}
+
 func AlignColumn(n ast.Node, col int) ast.Node {
 	if n == nil {
 		return nil

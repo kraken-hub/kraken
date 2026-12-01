@@ -558,7 +558,7 @@ func TestConnectNetworks(t *testing.T) {
 				}
 				return nil
 			},
-			ContainerRemoveFn: func(ctx context.Context, id string, force, removeVolumes bool) error {
+			ContainerRemoveFn: func(ctx context.Context, id string, opts runtime.ContainerRemoveOptions) error {
 				removed = append(removed, id)
 				return nil
 			},

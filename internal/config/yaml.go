@@ -34,6 +34,9 @@ func prepareEnvNode(ctx *yaml.Ctx, node yaml.Node, env string) {
 			}
 
 			if doAppend {
+				if sm, ok := yaml.Resolve(ctx, envVal).(*yaml.MappingNode); ok && len(sm.Values) > 0 {
+					yaml.TakeOverLineBreak(sm.Values[0].Key, mv.Key)
+				}
 				appendNode(ctx, m, envVal, index)
 			} else {
 				rescueAnchors(ctx, m, envVal)

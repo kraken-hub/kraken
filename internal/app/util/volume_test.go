@@ -404,7 +404,7 @@ func TestPurgeApp(t *testing.T) {
 			listedPrefix = namePrefix
 			return []string{"kraken_vol.myapp.data", "kraken_vol.myapp.web.abc"}, nil
 		},
-		VolumeRemoveFn: func(ctx context.Context, name string, force bool) error {
+		VolumeRemoveFn: func(ctx context.Context, name string, opts runtime.VolumeRemoveOptions) error {
 			removed = append(removed, name)
 			return nil
 		},
@@ -458,7 +458,7 @@ func TestRemoveVolumesByPrefixErrors(t *testing.T) {
 			VolumeListFn: func(ctx context.Context, namePrefix string) ([]string, error) {
 				return []string{"kraken_vol.myapp.data"}, nil
 			},
-			VolumeRemoveFn: func(ctx context.Context, name string, force bool) error {
+			VolumeRemoveFn: func(ctx context.Context, name string, opts runtime.VolumeRemoveOptions) error {
 				return context.DeadlineExceeded
 			},
 		}
